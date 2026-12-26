@@ -1,0 +1,7 @@
+# LF in the repository and in the working tree, as in G0B1_Skeleton.
+*       text=auto eol=lf
+
+*.pdf   binary
+*.bin   binary
+*.elf   binary
+*.uf2   binary
