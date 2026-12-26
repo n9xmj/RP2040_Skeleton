@@ -3,9 +3,9 @@
 Bare-metal starter application for the RP2040 (Pico SDK 2.3.1), to become the RP2xxx
 counterpart of `G0B1_Skeleton`: same vendored APIs, no STM32 code. RP2350 comes later.
 
-**Status 2026-12-26:** the serial driver, `App/uart_stream_pico`, is written and tested on an RP2040
-in both its interrupt and DMA versions. Next is tying it into the skeleton (phase 5 of its plan).
-`main.c` is still a placeholder, and no module from G0B1_Skeleton is vendored yet.
+**Status 2026-12-26:** the console works on an RP2040: `printf`, non-blocking keyboard input, stdout
+mute and line entry, all through the DMA version of `App/uart_stream_pico`. `main.c` is a small demo
+of it. No module from G0B1_Skeleton is vendored yet; step 3 below is next.
 Findings below are from `G0B1_Skeleton @ 1b46671` and `SwitchTester @ e69974d`.
 
 ## What moves, and how
@@ -18,8 +18,8 @@ Findings below are from `G0B1_Skeleton @ 1b46671` and `SwitchTester @ e69974d`.
 | `nvmparams` | copy as is | config header and a new flash driver |
 | `automation_console` | copy as is | uses `uart_stream_pico` through a one-line `uart_stream.h` (below) |
 | `jobs`, `debug_menu`, `app_main` | app code, adapt | interrupt-lock macros, tick, banner |
-| `utils` | split | keep line input and text helpers; drop RTC, option-byte and HAL tick code |
-| `stdio_retarget` | rewrite | becomes the RP console port |
+| `utils` | split | done: line input and text helpers; RTC, option-byte and HAL tick code left out |
+| `stdio_retarget` | rewrite | done: `App/Src/stdio_retarget.c`, an SDK stdio driver |
 | `uart_stream` | replaced | by a new module, `uart_stream_pico` (below) |
 | `scripts/hil/acon.py` | copy as is | serial-port based, nothing STM32 in it |
 
@@ -60,13 +60,13 @@ the same test. Design, hardware facts, tests and progress:
 
 1. **`getchar()` blocks forever under the Pico SDK.** The STM32 code relies on it returning
    EOF when idle, in the menu service and in `i_getline()`. Copied as is, the main loop stops
-   at the first menu poll. Use a non-blocking read (`stdio_getchar_timeout_us(0)` or the
-   console port's own).
+   at the first menu poll. Use `i_getchar_nonblocking()` from `stdio_retarget.h`.
 2. **The SDK's UART console has no software receive buffer**, only the 32-byte hardware FIFO:
    about 350 us at 921600 baud. `printf` also waits for the UART to drain. Console commands
    can be 511 characters, so `uart_stream_pico` must buffer receive in the background.
 3. **Muting stdout has to move.** The SDK's `printf`, `puts` and `putchar` bypass `_write()`,
    where the STM32 code does the muting, and stdout and stderr share one output path.
+   Done in `stdio_retarget.c`. A panic message goes to stdout, so it is lost while muted.
 4. **Flash writes stop the program.** Code runs from the same flash, so a commit disables
    interrupts for the whole 4 KB sector erase, typically tens of ms. Use
    `flash_safe_execute()`; expect late ticks during a commit, and lost console input
@@ -90,7 +90,7 @@ the same test. Design, hardware facts, tests and progress:
 
 1. Settle the open decisions below.
 2. `uart_stream_pico`: follow its plan in `docs/`. Then the console on top: stdio driver,
-   non-blocking read, mute, line input.
+   non-blocking read, mute, line input. **Done 2026-12-26.**
 3. `menusystem` + `logging` + banner with reset cause. First useful skeleton.
 4. 1 ms tick, `jobs`, `event_queue`, polling loop, watchdog hook.
 5. `nvmparams` with the RP flash driver and the reserved region; test persistence.

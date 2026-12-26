@@ -38,6 +38,15 @@ pico_sdk_init()
 # Vendorable modules. Each defines library targets for the application to link.
 add_subdirectory(App/uart_stream_pico)
 
+# printf() and keyboard input through uart_stream_pico, for any program here.
+# Link uart_stream_pico_irq instead to use the interrupt version.
+add_library(skeleton_console INTERFACE)
+target_sources(skeleton_console INTERFACE
+        ${CMAKE_CURRENT_LIST_DIR}/App/Src/stdio_retarget.c
+        ${CMAKE_CURRENT_LIST_DIR}/App/Src/utils.c)
+target_include_directories(skeleton_console INTERFACE ${CMAKE_CURRENT_LIST_DIR}/App/Inc)
+target_link_libraries(skeleton_console INTERFACE pico_stdlib uart_stream_pico_dma)
+
 add_executable(RP2040_Skeleton
         main.c)
 
@@ -45,19 +54,12 @@ pico_set_program_name(RP2040_Skeleton "RP2040_Skeleton")
 pico_set_program_version(RP2040_Skeleton "0.1")
 
 
-# Console on UART0 (SDK default pins GP0 TX, GP1 RX), no USB stdio
-pico_enable_stdio_uart(RP2040_Skeleton 1)
+# The SDK's own UART console must be off: it would take received characters
+# away from uart_stream_pico. Pins and baud rate are in App/Inc/device_config.h.
+pico_enable_stdio_uart(RP2040_Skeleton 0)
 pico_enable_stdio_usb(RP2040_Skeleton 0)
 
-# Console UART rate (SDK default 115200).
-target_compile_definitions(RP2040_Skeleton PRIVATE PICO_DEFAULT_UART_BAUD_RATE=921600)
-
-target_link_libraries(RP2040_Skeleton
-        pico_stdlib)
-
-target_include_directories(RP2040_Skeleton PRIVATE
-        ${CMAKE_CURRENT_LIST_DIR}
-)
+target_link_libraries(RP2040_Skeleton skeleton_console)
 
 pico_add_extra_outputs(RP2040_Skeleton)
 
@@ -85,3 +87,10 @@ target_link_libraries(usp_test_dma pico_flash hardware_flash)
 add_usp_test(usp_test_dma_restart "DMA, 4 KB restarts" uart_stream_pico_dma
         USP_TEST_DMA=1 UART_STREAM_PICO_DMA_RX_COUNT=4096)
 target_link_libraries(usp_test_dma_restart pico_flash hardware_flash)
+
+# Console test, driven from the PC by test/console_test.py.
+add_executable(console_test EXCLUDE_FROM_ALL test/console_test.c)
+target_link_libraries(console_test skeleton_console)
+pico_enable_stdio_uart(console_test 0)
+pico_enable_stdio_usb(console_test 0)
+pico_add_extra_outputs(console_test)

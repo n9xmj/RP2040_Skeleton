@@ -1,7 +1,7 @@
 # uart_stream_pico: implementation plan
 
-Written 2026-12-26 to be worked from cold. Status: **phases 1 to 4 done; both versions
-pass their tests on an RP2040.** Next: phase 5, skeleton integration. Update the checklist at the end as phases finish.
+Written 2026-12-26 to be worked from cold. Status: **all phases done on an RP2040;
+not run on an RP2350.** Update the checklist at the end as phases finish.
 
 Labels used below: **[agreed]** the user approved it; **[plan]** a detail chosen while writing
 this plan, change it if there is a good reason and say so; **[bench]** reasoned from
@@ -422,12 +422,18 @@ Build with `ninja -C build usp_test_irq`, flash `build/usp_test_irq.elf` over SW
 probe can read it while a terminal holds the port: wait for `g_u32_test_done` to become 1, then dump
 8192 bytes from `g_ac_test_log` (addresses from `arm-none-eabi-nm`).
 
+The console test is separate: build and flash `console_test`, then run
+`python test/console_test.py <port>`. Its 60 KB check gets three tries, because the probe's serial
+link to the PC drops single bytes now and then: on the bench, with none of our code involved, the SDK's
+own console lost a byte or two in about 1 run in 10. The loopback tests do not use that link, and
+allow no loss.
+
 The DMA targets are `usp_test_dma` and `usp_test_dma_restart` (D1). They erase the last sector of the
 flash size given by the board header.
 
 ## 10. Needed from the user
 
-Nothing for phase 5. On 2026-12-26 the user said the bench RP2040 board may be flashed at any time and
+On 2026-12-26 the user said the bench RP2040 board may be flashed at any time and
 holds nothing that matters, which covers D3's sector erase on that board. Ask again for any other
 board.
 
@@ -443,7 +449,11 @@ board.
   Debug and Release, with 128 MB and 4 KB receive transfers. 1 MB took 1028 interrupts (interrupt
   version: 65579). D4 fails, as it should, if the driver's check after copying is removed.
   **Not run on an RP2350.**
-- [ ] 5 Skeleton integration
+- [x] 5 Skeleton integration (2026-12-26): `App/Src/stdio_retarget.c` and `utils.c`, linked with the
+  DMA version as CMake target `skeleton_console`. `test/console_test.c` with `console_test.py` on the
+  PC passes 17 of 17 on an RP2040, Debug and Release. A 71-character `printf` returns in about 50 us
+  (780 us on the wire). G0B1_Skeleton's `automation_console` compiles unmodified against it.
+  **Not run on an RP2350.**
 
 Differences from the plan so far:
 
