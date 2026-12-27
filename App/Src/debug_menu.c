@@ -21,6 +21,7 @@
 #include "device_config.h"
 #include "menusystem.h"
 #include "app_main.h"
+#include "blink.h"
 #include "debug_menu.h"
 #include "stdio_retarget.h"
 #include "uart_stream.h"
@@ -252,6 +253,135 @@ static const menu_item_t x_keylist_demo_menu[] =
     }
 };
 
+/* ---------------------------------------------------------------------------
+ * LED blink demo (see blink.h)
+ * ------------------------------------------------------------------------- */
+static void v_blink_help(void)
+{
+    uint32_t u32_ms = u32_blink_get_interval();
+
+    if (u32_ms == 0U)
+    {
+        printf("Off\r\n");
+    }
+    else
+    {
+        printf("Toggling every %lu ms\r\n", (unsigned long) u32_ms);
+    }
+}
+
+/* '+' or '=' faster, '-' slower, '0' off. From off, all but '0' start at the
+ * default. */
+static void v_blink_key(char c_key)
+{
+    uint32_t u32_ms = u32_blink_get_interval();
+
+    if (c_key == '0')
+    {
+        u32_ms = 0U;
+    }
+    else if (u32_ms == 0U)
+    {
+        u32_ms = BLINK_INTERVAL_DEFAULT_MS;
+    }
+    else if ((c_key == '+') || (c_key == '='))
+    {
+        u32_ms = (u32_ms > 1U) ? (u32_ms / 2U) : 1U;
+    }
+    else
+    {
+        u32_ms = (u32_ms < (BLINK_INTERVAL_MAX_MS / 2U)) ? (u32_ms * 2U) : BLINK_INTERVAL_MAX_MS;
+    }
+    (void) b_blink_set_interval(u32_ms);
+    v_blink_help();
+}
+
+static void v_blink_enter_interval(void)
+{
+    char str_line[12];
+
+    for (;;)
+    {
+        char *pc_end;
+        unsigned long ul_ms;
+
+        printf("Interval in ms, 0 to %u (0 = off): ", (unsigned) BLINK_INTERVAL_MAX_MS);
+        if (i_getline(str_line, (uint16_t) (sizeof(str_line) - 1u)) <= 0)
+        {
+            break;                      /* ESC or blank line: unchanged */
+        }
+
+        errno = 0;
+        ul_ms = strtoul(str_line, &pc_end, 0);
+        if ((*pc_end == '\0') && (errno == 0) && b_blink_set_interval(ul_ms))
+        {
+            break;
+        }
+        printf("Invalid value\r\n");
+    }
+    v_blink_help();
+}
+
+static const menu_item_t x_blink_menu[] =
+{
+    {
+        .x_type                 = MENU_ITEM_HELP_TEXT_VARIABLE,
+        .c_key                  = 0,
+        .p_c_text               = "\r\n--- LED blink demo ---\r\n",
+        .pfn_help_text_function = v_blink_help
+    },
+    {
+        .x_type = MENU_ITEM_HELP,
+        .c_key = '?',
+        .p_c_text = NULL
+    },
+    {
+        .x_type = MENU_ITEM_HELP_HIDDEN,
+        .c_key = '\r',
+        .p_c_text = NULL
+    },
+    {
+        .x_type = MENU_ITEM_KEY_FUNCTION,
+        .c_key = '+',
+        .p_c_text = "or [=] Faster",
+        .pfn_key_function = v_blink_key
+    },
+    {
+        /* Hidden: with no text, an entry works but is not listed. This is '+'
+         * without the Shift key; the entry above mentions it. */
+        .x_type = MENU_ITEM_KEY_FUNCTION,
+        .c_key = '=',
+        .p_c_text = NULL,
+        .pfn_key_function = v_blink_key
+    },
+    {
+        .x_type = MENU_ITEM_KEY_FUNCTION,
+        .c_key = '-',
+        .p_c_text = "Slower",
+        .pfn_key_function = v_blink_key
+    },
+    {
+        .x_type = MENU_ITEM_KEY_FUNCTION,
+        .c_key = '0',
+        .p_c_text = "Off",
+        .pfn_key_function = v_blink_key
+    },
+    {
+        .x_type = MENU_ITEM_FUNCTION,
+        .c_key = 'i',
+        .p_c_text = "Enter an interval",
+        .pfn_function = v_blink_enter_interval
+    },
+    {
+        .x_type = MENU_ITEM_RETURN_TO_PREVIOUS_MENU,
+        .c_key = '\x1B',
+        .p_c_text = "Return to previous menu"
+    },
+    {
+        .x_type = MENU_ITEM_END_OF_LIST,
+    }
+};
+
 static const menu_item_t x_debug_top_menu[] =
 {
     {
@@ -299,6 +429,12 @@ static const menu_item_t x_debug_top_menu[] =
         .c_key = 'Q',
         .p_c_text = "Quick test function 2",
         .pfn_function = v_debug_quick_test_2
+    },
+    {
+        .x_type   = MENU_ITEM_CALL_MENU,
+        .c_key    = 'b',
+        .p_c_text = "LED blink demo",
+        .p_x_menu = x_blink_menu
     },
 #if ACON_ENABLED
     {

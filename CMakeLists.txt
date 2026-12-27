@@ -54,6 +54,7 @@ target_compile_definitions(skeleton_console INTERFACE $<$<CONFIG:Debug>:DEBUG>)
 
 add_executable(RP2040_Skeleton
         App/Src/app_main.c
+        App/Src/blink.c
         App/Src/debug_menu.c
         App/Src/jobs.c
         App/Src/logging_port.c

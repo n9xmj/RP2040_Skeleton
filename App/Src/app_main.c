@@ -12,6 +12,7 @@
 
 #include "device_config.h"
 #include "app_main.h"
+#include "blink.h"
 #include "debug_menu.h"
 #include "jobs.h"
 #include "reset_source.h"
@@ -86,6 +87,7 @@ static void v_periodic_service(void)
     static uint16_t u16_ms;
 
     g_u32_periodic_ticks++;
+    v_blink_tick();
 
     u16_ms += PERIODIC_TIMER_INTERVAL_MS;
     if (u16_ms >= PERIODIC_JOB_INTERVAL_MS)
@@ -136,6 +138,10 @@ static void v_process_next_job(void)
         case JOB_PERIODIC:              /* once a second; nothing to do yet */
             break;
 
+        case JOB_BLINK:
+            v_blink_job();
+            break;
+
         case JOB_QUEUE_OVERFLOW:
             LOGC(LOG_SYSTEM, LOGC_WARNING, "Job queue overflow, %u job(s) lost", x_job.u8_param1);
             break;
@@ -165,6 +171,7 @@ int main(void)
     v_console_init();                   /* first: earlier output would be lost */
     v_print_startup_banner();
     v_job_queue_init(NULL, NULL, 0);    /* before the interrupt that adds jobs */
+    v_blink_init();
     v_periodic_init();
     v_debug_menu_init();
 

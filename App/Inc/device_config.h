@@ -23,6 +23,9 @@
 #define BUILD_CONFIG                    "RELEASE"
 #endif
 
+/* Onboard LED, on a plain GPIO. */
+#define DEV_CONFIG_LED_PIN              PICO_DEFAULT_LED_PIN
+
 /* Console UART. */
 #define DEV_CONFIG_CONSOLE_UART         uart_default
 #define DEV_CONFIG_CONSOLE_TX_PIN       PICO_DEFAULT_UART_TX_PIN

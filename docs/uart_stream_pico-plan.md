@@ -425,7 +425,7 @@ probe can read it while a terminal holds the port: wait for `g_u32_test_done` to
 The console test is separate: build and flash `console_test`, then run
 `python test/console_test.py <port>`. Its 60 KB check gets three tries, because the probe's serial
 link to the PC drops single bytes now and then: on the bench, with none of our code involved, the SDK's
-own console lost a byte or two in about 1 run in 10. The loopback tests do not use that link, and
+own console lost a byte or two in about 1 run in 10 with one USB cable; with a better cable, 1 run in 70. The loopback tests do not use that link, and
 allow no loss.
 
 The DMA targets are `usp_test_dma` and `usp_test_dma_restart` (D1). They erase the last sector of the

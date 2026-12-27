@@ -5,14 +5,15 @@ counterpart of `G0B1_Skeleton`: same vendored APIs, no STM32 code. RP2350 comes 
 
 **Status 2026-12-26:** the console works on an RP2040 through the DMA version of
 `App/uart_stream_pico`. A start-up banner with the reset source, a 1 ms periodic interrupt, logging,
-the debug menu, the automation console, the job queue and `event_queue` are in. In Debug and Release,
-`test/skeleton_test.py` passes 26 of 26 checks and `queue_test` 13 of 13. The banner's RUN pin, watchdog and system
-reset sources were confirmed on hardware; power-on and debug port were not tried. Next: the
-blink demo in step 4.
+the debug menu, the automation console, the job queue, `event_queue` and an LED blink demo are in. In
+Debug and Release, `test/skeleton_test.py` passes 40 of 40 checks and `queue_test` 13 of 13. The
+banner's RUN pin, watchdog and system reset sources were confirmed on hardware; power-on and debug
+port were not tried. Next: `nvmparams`, step 5.
 
 Vendored unmodified from `G0B1_Skeleton @ 1b46671`: `App/logging`, `App/menusystem`,
 `App/automation_console`, `App/event_queue`, `App/common/ANSI.h` and `scripts/hil/acon.py`.
-`App/Src/jobs.c` is also an unmodified copy; the job IDs in `App/Inc/jobs.h` are this project's.
+`App/Src/jobs.c` is also an unmodified copy. This project's own: the job IDs in `App/Inc/jobs.h`, and
+the command table in `App/automation_console/automation_commands.c`.
 
 Jobs and events are separate queues. A job is 4 bytes (an ID, an 8-bit and a 16-bit parameter) in a
 queue of 50, which interrupts and the main loop may both add to. `event_queue` holds records of any
@@ -109,11 +110,9 @@ the same test. Design, hardware facts, tests and progress:
 3. `menusystem` + `logging` + banner with reset cause. First useful skeleton. **In, 2026-12-26.**
 4. 1 ms tick, `jobs`, `event_queue`, polling loop (**in, 2026-12-26**). The watchdog hook
    (`KICK_WATCHDOG()`) is there but empty.
-   - **To do: blink demo**, a small throwaway test of these parts working together. The periodic
-     interrupt posts a job every *n* ticks, and the job handler, in the main loop, toggles the
-     onboard LED (`PICO_DEFAULT_LED_PIN`). *n* is set by the application: a menu item or submenu
-     changes the blink rate, and perhaps an automation console command too. Decide what, if anything,
-     goes through `event_queue`.
+   - **Blink demo** (`App/Src/blink.c`), a small throwaway example of these parts working together.
+     The periodic interrupt adds a job every *n* ms; the main loop takes it and toggles the onboard
+     LED (`PICO_DEFAULT_LED_PIN`). At 0 it adds no jobs and leaves the pin alone. The `b` submenu and the automation console's `B` command change *n*.
 5. `nvmparams` with the RP flash driver and the reserved region; test persistence.
 6. `automation_console` + `acon.py`; then a small hardware test script. **In, 2026-12-26.**
 7. RP2350 build, then core 1 as a separate topic.
@@ -127,6 +126,19 @@ Open decisions, with the suggested default:
 
 ## Later / maybe
 
+- **To do: a job queue both cores can use.** There is one consumer; the point is to let either core,
+  and its interrupts, add jobs. `jobs.c` protects itself with `SAVE_AND_DISABLE_INTERRUPTS()`, which
+  does nothing about the other core. What it needs:
+  - Interrupts off *and* a spin lock, held for the few instructions that touch the queue. The SDK has
+    both in one call: `spin_lock_blocking()` / `spin_unlock()`, or `critical_section_t`.
+  - The consumer must take the lock too, because `u8_job_get()` writes the same head, tail and full
+    fields as the producers.
+  - `jobs.c` could stay an unmodified copy if its two macros used the lock, but a spin lock cannot be
+    taken twice, so nothing else may use those macros while holding it. A lock per queue is cleaner,
+    and would be a change to `jobs.c`.
+  - To compare: one queue per producing core with no shared lock, and the SDK's own `queue_t`
+    (`pico/util/queue.h`), which already works between cores.
+  - A wake-up for a consumer that sleeps when idle: `__sev()` after adding, `__wfe()` while empty.
 - **RTS/CTS hardware handshaking in `uart_stream_pico`.** The UART can drive RTS from its FIFO
   level and obey CTS by itself, but both versions empty that FIFO even when the ring is full, so
   RTS would never stop the sender. To protect the ring, the interrupt version must stop emptying

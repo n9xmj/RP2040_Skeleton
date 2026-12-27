@@ -44,6 +44,7 @@ enum
     // --- Add application-specific job/task ID's here ---
 
     JOB_PERIODIC,
+    JOB_BLINK,
 
     // ---------------------------------------------------
 

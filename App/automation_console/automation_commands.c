@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 #include "automation_console.h"      /* pulls automation_console_config.h */
+#include "blink.h"
 
 #if ACON_ENABLED
 
@@ -75,6 +76,39 @@ static void v_acon_op_echo_raw(char c_op, char *pc_line)
     v_acon_emit(ACON_SIG_OK, "%s", pc_line);
 }
 
+/*
+ * B -- LED blink demo (see blink.h). Reads the state, or sets the interval first.
+ * As everywhere in this protocol, numbers are hex.
+ *
+ *   B      ->  =B,I1F4,L1,C2A      interval 500 ms, LED on, 42 toggles so far
+ *   B,64   ->  =B,I64,L0,C2B       now 100 ms; B,0 turns it off
+ */
+static void v_acon_op_blink(char c_op, char *pc_line)
+{
+    char *ap_c_arg[ACON_MAX_ARGS];
+    uint8_t u8_argc = u8_acon_args(pc_line, ap_c_arg, ACON_MAX_ARGS);
+    uint32_t u32_ms;
+
+    if (u8_argc > 0u)
+    {
+        if ((u8_argc > 1u) || !b_acon_arg_u32(ap_c_arg[0], &u32_ms))
+        {
+            v_acon_err(c_op, ACON_ERR_ARGS);
+            return;
+        }
+        if (!b_blink_set_interval(u32_ms))
+        {
+            v_acon_err(c_op, ACON_ERR_RANGE);
+            return;
+        }
+    }
+
+    v_acon_emit(ACON_SIG_OK, "%c,I%lX,L%X,C%lX", c_op,
+                (unsigned long) u32_blink_get_interval(),
+                (unsigned) b_blink_led_is_on(),
+                (unsigned long) u32_blink_get_toggles());
+}
+
 /*============================================================================
  * COMMAND TABLE  (the application-owned port point; core dispatches into this)
  *==========================================================================*/
@@ -83,6 +117,7 @@ const acon_op_t g_x_acon_command[] =
 {
     { '@', v_acon_op_echo_args, "echo args as CSV (example)" },
     { '$', v_acon_op_echo_raw,  "echo raw text (example)"    },
+    { 'B', v_acon_op_blink,     "LED blink: B or B,<hex ms>" },
 };
 
 const uint8_t g_u8_acon_command_count =

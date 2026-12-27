@@ -57,12 +57,23 @@ def status():
     return [int(v) for v in m.groups()] if m else [0, 0, 0]
 
 
+keys("b"), keys("0"), keys("\x1b")      # blink demo off: it adds jobs too
 up1, ticks1, jobs1 = status()
 time.sleep(3)
 up2, ticks2, jobs2 = status()
 check("one tick per millisecond", up2 - up1 > 2900 and abs((up2 - up1) - (ticks2 - ticks1)) <= 1,
       (up2 - up1, ticks2 - ticks1))
-check("one periodic job per second", jobs2 - jobs1 in (3, 4) and jobs2 == ticks2 // 1000, (jobs2, ticks2))
+check("one periodic job per second, none from blink at 0", jobs2 - jobs1 == ticks2 // 1000 - ticks1 // 1000, (jobs2 - jobs1, ticks1, ticks2))
+
+# Blink demo: menu
+got = keys("b")
+check("blink menu shows it is off", "LED blink demo" in got and "Off\r\n" in got, got)
+check("[=] is mentioned but not listed", "[+] or [=] Faster\r\n[-] Slower\r\n[0] Off\r\n" in got, got)
+got = keys("+") + keys("+") + keys("=") + keys("-")
+check("blink faster, [=] and slower", re.findall(r"every (\d+) ms", got) == ["500", "250", "125", "250"], got)
+got = keys("i70000\r") + keys("junk\r") + keys("100\r")
+check("blink interval typed in", got.count("Invalid value") == 2 and "Toggling every 100 ms" in got, got)
+keys("\x1b")
 
 # Logging
 got = keys("q", quiet=0.5)
@@ -84,6 +95,31 @@ f = con.command("@,12,ab,text")
 check("arguments", f.raw == "=@,12,ab,text", f)
 f = con.command("$hello,100% world")
 check("raw line", f.raw == "=$hello,100% world", f)
+
+
+# Blink demo: automation console. The LED level is read back from the pin.
+def blink(cmd="B"):
+    return con.command(cmd).tokens
+
+
+check("blink reads the menu's setting", blink()["I"] == 100)
+for ms in (100, 7, 1):
+    blink("B,%X" % ms)
+    a, ta = blink(), time.time()
+    time.sleep(2)
+    b, tb = blink(), time.time()
+    want, n = (tb - ta) * 1000 / ms, b["C"] - a["C"]
+    check("blink every %d ms" % ms, abs(n - want) <= 1 + want * 0.02, (n, want))
+    check("LED pin follows the toggles", (a["L"] ^ b["L"]) == (n & 1), (a, b))
+f = con.command("B,EA61")
+check("blink interval above the limit is refused", f.code == "RNG" and blink()["I"] == 1, f)
+check("blink bad argument is refused", con.command("B,xyz").code == "ARG")
+a = blink("B,0")
+time.sleep(0.3)
+b = blink()
+check("blink off: LED off, no more toggles", b["L"] == 0 and a["C"] == b["C"], (a, b))
+blink("B,1F4")
+
 f = con.command("$" + "x" * 100)
 check("100-character line", f.raw == "=$" + "x" * 100, f)
 f = con.command("~~~")
