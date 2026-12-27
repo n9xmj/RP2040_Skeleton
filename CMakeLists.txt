@@ -44,11 +44,28 @@ add_library(skeleton_console INTERFACE)
 target_sources(skeleton_console INTERFACE
         ${CMAKE_CURRENT_LIST_DIR}/App/Src/stdio_retarget.c
         ${CMAKE_CURRENT_LIST_DIR}/App/Src/utils.c)
-target_include_directories(skeleton_console INTERFACE ${CMAKE_CURRENT_LIST_DIR}/App/Inc)
+target_include_directories(skeleton_console INTERFACE
+        ${CMAKE_CURRENT_LIST_DIR}/App/Inc
+        ${CMAKE_CURRENT_LIST_DIR}/App/common
+        ${CMAKE_CURRENT_LIST_DIR}/App/logging)
 target_link_libraries(skeleton_console INTERFACE pico_stdlib uart_stream_pico_dma)
 
 add_executable(RP2040_Skeleton
-        main.c)
+        App/Src/app_main.c
+        App/Src/debug_menu.c
+        App/Src/logging_port.c
+        App/Src/reset_source.c
+        App/automation_console/automation_commands.c
+        App/automation_console/automation_console.c
+        App/logging/logging.c
+        App/menusystem/menusystem.c)
+
+target_include_directories(RP2040_Skeleton PRIVATE
+        App/automation_console
+        App/menusystem)
+
+# Turns logging on (App/Inc/logging_config.h).
+target_compile_definitions(RP2040_Skeleton PRIVATE $<$<CONFIG:Debug>:DEBUG>)
 
 pico_set_program_name(RP2040_Skeleton "RP2040_Skeleton")
 pico_set_program_version(RP2040_Skeleton "0.1")

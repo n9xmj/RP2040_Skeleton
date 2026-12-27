@@ -3,9 +3,15 @@
 Bare-metal starter application for the RP2040 (Pico SDK 2.3.1), to become the RP2xxx
 counterpart of `G0B1_Skeleton`: same vendored APIs, no STM32 code. RP2350 comes later.
 
-**Status 2026-12-26:** the console works on an RP2040: `printf`, non-blocking keyboard input, stdout
-mute and line entry, all through the DMA version of `App/uart_stream_pico`. `main.c` is a small demo
-of it. No module from G0B1_Skeleton is vendored yet; step 3 below is next.
+**Status 2026-12-26:** the console works on an RP2040 through the DMA version of
+`App/uart_stream_pico`. A start-up banner with the reset source, a 1 ms periodic interrupt, logging,
+the debug menu and the automation console are in. `test/skeleton_test.py` passes 22 of 22 checks,
+Debug and Release, and the menu was also tried by hand. The banner's RUN pin, watchdog and system
+reset sources were confirmed on hardware; power-on and debug port were not tried. Next: `jobs` and
+`event_queue`, then the blink demo in step 4.
+
+Vendored unmodified from `G0B1_Skeleton @ 1b46671`: `App/logging`, `App/menusystem`,
+`App/automation_console`, `App/common/ANSI.h` and `scripts/hil/acon.py`.
 Findings below are from `G0B1_Skeleton @ 1b46671` and `SwitchTester @ e69974d`.
 
 ## What moves, and how
@@ -76,6 +82,10 @@ the same test. Design, hardware facts, tests and progress:
    board header's flash size (`pico` says 2 MB).
 6. **Both queues assume one core.** `jobs` masks interrupts on the calling core only;
    `event_queue` uses compiler barriers only. Sharing either between cores needs extra locking.
+7. **The RP2040 remembers a watchdog reset too long.** Its watchdog reason register keeps its value
+   through later debugger resets until the chip is power-cycled or reset by the RUN pin, and cannot
+   be cleared. After a watchdog reset, or a UF2 or `picotool` load, the banner can repeat that
+   reset source when the debugger was the real cause. The RP2350 clears it.
 
 ## Found upstream in G0B1_Skeleton (not changed)
 
@@ -91,10 +101,15 @@ the same test. Design, hardware facts, tests and progress:
 1. Settle the open decisions below.
 2. `uart_stream_pico`: follow its plan in `docs/`. Then the console on top: stdio driver,
    non-blocking read, mute, line input. **Done 2026-12-26.**
-3. `menusystem` + `logging` + banner with reset cause. First useful skeleton.
-4. 1 ms tick, `jobs`, `event_queue`, polling loop, watchdog hook.
+3. `menusystem` + `logging` + banner with reset cause. First useful skeleton. **In, 2026-12-26.**
+4. 1 ms tick (**in, 2026-12-26**), `jobs`, `event_queue`, polling loop, watchdog hook.
+   - **To do: blink demo**, a small throwaway test of these parts working together. The periodic
+     interrupt posts a job every *n* ticks, and the job handler, in the main loop, toggles the
+     onboard LED (`PICO_DEFAULT_LED_PIN`). *n* is set by the application: a menu item or submenu
+     changes the blink rate, and perhaps an automation console command too. Decide what, if anything,
+     goes through `event_queue`.
 5. `nvmparams` with the RP flash driver and the reserved region; test persistence.
-6. `automation_console` + `acon.py`; then a small hardware test script.
+6. `automation_console` + `acon.py`; then a small hardware test script. **In, 2026-12-26.**
 7. RP2350 build, then core 1 as a separate topic.
 
 Open decisions, with the suggested default:
@@ -122,3 +137,7 @@ ninja -C build
 ```
 
 Console: UART0, GP0 TX / GP1 RX, 921600 8N1.
+
+Tests, with no other program holding the serial port: flash `RP2040_Skeleton` and run
+`python test/skeleton_test.py <port>`; or build and flash `console_test` and run
+`python test/console_test.py <port>`. Both need `pyserial`.

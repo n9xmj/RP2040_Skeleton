@@ -1,11 +1,27 @@
 /******************************************************************************
  * device_config.h
  *
- * What this application uses, and how big. Pins default to the board header's.
+ * What this application is, what it uses, and how big. Pins default to the
+ * board header's (PICO_BOARD in CMakeLists.txt).
+ *
+ * DEBUG is defined by CMakeLists.txt in Debug builds only.
  ******************************************************************************/
 
 #ifndef DEVICE_CONFIG_H
 #define DEVICE_CONFIG_H
+
+#include "logging_config.h"
+#include "platform.h"
+
+#define PRODUCT_NAME                    "RP2040_Skeleton"
+#define FIRMWARE_VERSION                "0.1.0.0.0"
+#define PLATFORM_NAME                   PICO_BOARD
+
+#if defined(DEBUG)
+#define BUILD_CONFIG                    "DEBUG"
+#else
+#define BUILD_CONFIG                    "RELEASE"
+#endif
 
 /* Console UART. */
 #define DEV_CONFIG_CONSOLE_UART         uart_default
@@ -14,7 +30,7 @@
 #define DEV_CONFIG_CONSOLE_BAUD         921600
 
 /* Console rings, in bytes: powers of two. RX must hold a whole command line
- * (up to 511 characters) that arrives while the main loop is busy. */
+ * (ACON_LINE_MAX, 512) that arrives while the main loop is busy. */
 #define DEV_CONFIG_CONSOLE_RX_SIZE      1024
 #define DEV_CONFIG_CONSOLE_TX_SIZE      1024
 
