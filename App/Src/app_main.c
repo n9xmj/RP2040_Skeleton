@@ -15,6 +15,7 @@
 #include "blink.h"
 #include "debug_menu.h"
 #include "jobs.h"
+#include "params.h"
 #include "reset_source.h"
 #include "stdio_retarget.h"
 #include "uart_stream.h"
@@ -88,6 +89,7 @@ static void v_periodic_service(void)
 
     g_u32_periodic_ticks++;
     v_blink_tick();
+    v_param_tick();
 
     u16_ms += PERIODIC_TIMER_INTERVAL_MS;
     if (u16_ms >= PERIODIC_JOB_INTERVAL_MS)
@@ -163,6 +165,7 @@ void v_app_polling_task(void)
     KICK_WATCHDOG();
     v_debug_menu_service();
     v_process_next_job();
+    v_param_service();
 }
 
 int main(void)
@@ -171,6 +174,7 @@ int main(void)
     v_console_init();                   /* first: earlier output would be lost */
     v_print_startup_banner();
     v_job_queue_init(NULL, NULL, 0);    /* before the interrupt that adds jobs */
+    v_param_init();                     /* before anything that uses a setting */
     v_blink_init();
     v_periodic_init();
     v_debug_menu_init();

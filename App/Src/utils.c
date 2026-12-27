@@ -138,3 +138,19 @@ char u8_int_to_hexchar(uint8_t u8_digit)
 {
     return "0123456789ABCDEF"[u8_digit & 0x0FU];
 }
+
+uint32_t u32_crc32(const void *p_v_data, uint32_t u32_size)
+{
+    const uint8_t *p_u8 = (const uint8_t *) p_v_data;
+    uint32_t       u32_crc = 0xFFFFFFFFU;
+
+    while (u32_size-- > 0U)
+    {
+        u32_crc ^= *p_u8++;
+        for (uint32_t i = 0U; i < 8U; i++)
+        {
+            u32_crc = (u32_crc >> 1) ^ (0xEDB88320U & (0U - (u32_crc & 1U)));
+        }
+    }
+    return ~u32_crc;
+}

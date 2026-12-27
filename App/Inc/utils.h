@@ -32,4 +32,7 @@ void v_repeat_char(char c_char, int16_t i16_repeat); /* If negative, |i16_repeat
 uint8_t u8_hexchar_to_int(char c_digit);            /* 0..15, or 0xFF if not a hex digit */
 char u8_int_to_hexchar(uint8_t u8_digit);           /* '0'..'9', 'A'..'F' */
 
+/* CRC-32 as used by zip and Ethernet. */
+uint32_t u32_crc32(const void *p_v_data, uint32_t u32_size);
+
 #endif // UTILS_H

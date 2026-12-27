@@ -37,4 +37,8 @@
 #define DEV_CONFIG_CONSOLE_RX_SIZE      1024
 #define DEV_CONFIG_CONSOLE_TX_SIZE      1024
 
+/* Changed settings are saved this long after the last change. How much flash they
+ * use, DEV_CONFIG_NVM_FLASH_SIZE, is set in CMakeLists.txt. */
+#define DEV_CONFIG_NVM_COMMIT_DELAY_MS  5000
+
 #endif // DEVICE_CONFIG_H

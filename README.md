@@ -5,19 +5,28 @@ counterpart of `G0B1_Skeleton`: same vendored APIs, no STM32 code. RP2350 comes 
 
 **Status 2026-12-26:** the console works on an RP2040 through the DMA version of
 `App/uart_stream_pico`. A start-up banner with the reset source, a 1 ms periodic interrupt, logging,
-the debug menu, the automation console, the job queue, `event_queue` and an LED blink demo are in. In
-Debug and Release, `test/skeleton_test.py` passes 40 of 40 checks and `queue_test` 13 of 13. The
-banner's RUN pin, watchdog and system reset sources were confirmed on hardware; power-on and debug
-port were not tried. Next: `nvmparams`, step 5.
+the debug menu, the automation console, the job queue, `event_queue`, an LED blink demo and settings
+in flash (`nvmparams`) are in. In Debug and Release, `test/skeleton_test.py` passes 46 of 46 checks,
+`nvm_test` 22 of 22 and `queue_test` 13 of 13. The banner's RUN pin, watchdog and system reset sources were confirmed on hardware; power-on and debug
+port were not tried. Next: step 7.
 
 Vendored unmodified from `G0B1_Skeleton @ 1b46671`: `App/logging`, `App/menusystem`,
-`App/automation_console`, `App/event_queue`, `App/common/ANSI.h` and `scripts/hil/acon.py`.
-`App/Src/jobs.c` is also an unmodified copy. This project's own: the job IDs in `App/Inc/jobs.h`, and
+`App/automation_console`, `App/event_queue`, `App/nvmparams`, `App/common/ANSI.h` and
+`scripts/hil/acon.py`. `App/Src/jobs.c` and `App/Src/nvm_list.c` are also unmodified copies. This project's own: the job IDs in `App/Inc/jobs.h`, and
 the command table in `App/automation_console/automation_commands.c`.
 
 Jobs and events are separate queues. A job is 4 bytes (an ID, an 8-bit and a 16-bit parameter) in a
 queue of 50, which interrupts and the main loop may both add to. `event_queue` holds records of any
 length up to 64 KB, takes one producer unless given a lock, and is compiled in but not used yet.
+
+**Settings** live in the last four 4 KB sectors of the flash size the board header gives, which
+`skeleton_reserve_nvm()` in `CMakeLists.txt` takes away from the program; one that needs them fails to
+link. Each save writes all settings to the next sector in turn, with a CRC, so a save that is cut short
+leaves the one before it. To add a setting: an ID at the end of the list in
+`App/Inc/nvmparams_config.h`, and a variable with its default in `v_param_init()` (`App/Src/params.c`).
+`x_nvm_set()` changes it; it is saved 5 s after the last change, or at once by `x_nvm_commit()`. The
+stored settings survive loading new firmware, and start over if `PRODUCT_NAME` changes.
+
 Findings below are from `G0B1_Skeleton @ 1b46671` and `SwitchTester @ e69974d`.
 
 ## What moves, and how
@@ -80,12 +89,16 @@ the same test. Design, hardware facts, tests and progress:
    where the STM32 code does the muting, and stdout and stderr share one output path.
    Done in `stdio_retarget.c`. A panic message goes to stdout, so it is lost while muted.
 4. **Flash writes stop the program.** Code runs from the same flash, so a commit disables
-   interrupts for the whole 4 KB sector erase, typically tens of ms. Use
+   interrupts for the whole 4 KB sector erase; a save took 21 to 34 ms on the bench. Use
    `flash_safe_execute()`; expect late ticks during a commit, and lost console input
-   unless the DMA version is used. The write unit is 256 bytes.
-5. **The SDK linker script reserves nothing for parameters.** The skeleton must reserve the
-   last sector(s) and fail the build if the program grows into them. "Last" follows the
-   board header's flash size (`pico` says 2 MB).
+   unless the DMA version is used. The write unit is 256 bytes. The missed ticks then all
+   come at once, so the tick must not add a job for as long as a save is due: `params.c`
+   checks for that in the main loop. If core 1 runs, it must call
+   `flash_safe_execute_core_init()` first, or saving fails.
+5. **The SDK linker script reserves nothing for parameters.** `CMakeLists.txt` does. "Last sectors"
+   follows the board header's flash size: `pico` says 2 MB, and a larger chip's remainder is unused.
+   `pico_override_flash_size()` cannot be used for this: the SDK would then refuse to write there.
+   The SDK's Bluetooth storage uses the same place by default.
 6. **Both queues assume one core.** `jobs` masks interrupts on the calling core only;
    `event_queue` uses compiler barriers only. Sharing either between cores needs extra locking.
 7. **The RP2040 remembers a watchdog reset too long.** Its watchdog reason register keeps its value
@@ -99,6 +112,11 @@ the same test. Design, hardware facts, tests and progress:
   SwitchTester has the fix (returns -2).
 - The foreign-pool wipe erases only the live block. With wear levelling on, a surviving block
   would bring the foreign pool back. Neither project enables wear levelling today.
+- **To do: fix the repeated save jobs** in G0B1_Skeleton and F103_Skeleton. This is in the application
+  code, `v_timer_update()`, not in `nvmparams`: the tick interrupt adds a `JOB_NVM_COMMIT` on every
+  tick from when a save is due until it is done, and without end if saving fails. Check in the main
+  loop instead, and call `v_nvm_commit_timer_reset()` after a failure, as `v_param_service()` in
+  `App/Src/params.c` does here. SwitchTester adds the job only once, so it does not have the problem.
 - The strategy doc and backlog still say nvmparams wear levelling is not built. It arrived in
   `c081edc`. The strategy doc also says `automation_console` depends only on its config header.
 
@@ -113,7 +131,7 @@ the same test. Design, hardware facts, tests and progress:
    - **Blink demo** (`App/Src/blink.c`), a small throwaway example of these parts working together.
      The periodic interrupt adds a job every *n* ms; the main loop takes it and toggles the onboard
      LED (`PICO_DEFAULT_LED_PIN`). At 0 it adds no jobs and leaves the pin alone. The `b` submenu and the automation console's `B` command change *n*.
-5. `nvmparams` with the RP flash driver and the reserved region; test persistence.
+5. `nvmparams` with the RP flash driver and the reserved region. **In, 2026-12-26.**
 6. `automation_console` + `acon.py`; then a small hardware test script. **In, 2026-12-26.**
 7. RP2350 build, then core 1 as a separate topic.
 
@@ -122,7 +140,7 @@ Open decisions, with the suggested default:
 - Console link: **UART0 first**, USB later as a build option.
 - Directory layout: **same `App/<module>`, `App/Inc`, `App/Src`** as the STM32 skeleton, so
   modules compare directly.
-- Board: `PICO_BOARD=pico` is a placeholder. Confirm the board and flash size.
+- Board: `PICO_BOARD=pico` is a placeholder. It says 2 MB of flash; the bench board has 16 MB.
 
 ## Later / maybe
 
@@ -158,4 +176,7 @@ Console: UART0, GP0 TX / GP1 RX, 921600 8N1.
 
 Tests, with no other program holding the serial port: flash `RP2040_Skeleton` and run
 `python test/skeleton_test.py <port>`; or build and flash `console_test` and run
-`python test/console_test.py <port>`. Both need `pyserial`. `queue_test` prints its own result.
+`python test/console_test.py <port>`. Both need `pyserial`. `queue_test` and `nvm_test` print their own results.
+`nvm_test` erases the stored settings, and cuts 200 saves short with watchdog resets. A real power
+failure, which can also stop the flash chip in the middle of an erase, was not tested. `usp_test_dma`
+erases one of the four copies; the skeleton repairs it at the next start.

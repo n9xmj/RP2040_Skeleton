@@ -76,6 +76,11 @@
 #define LOG_JOBS_TAG                    "JOB"
 #define LOG_JOBS_COLOR                  LOGC_WHITE
 
+// Settings in flash: nvmparams and params.c
+#define LOG_NVM                         LOG_LEVEL_ERROR
+#define LOG_NVM_TAG                     "NVM"
+#define LOG_NVM_COLOR                   LOGC_BRIGHT_RED
+
 //------------------------------------------------------------------------------
 // Pull in the macro sugar (LOGCT, LOG, LOGC, RPRINTF, DPRINTF, ...).
 // The class defines above must precede this include.

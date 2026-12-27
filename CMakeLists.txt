@@ -35,6 +35,41 @@ project(RP2040_Skeleton C CXX ASM)
 
 pico_sdk_init()
 
+# Flash for settings (nvmparams): NVM_FLASH_SECTORS sectors of 4 KB at the end of
+# the flash, as large as the board header says it is. The linker gets that much
+# less for the program, so a program that grows into them fails to link.
+#
+# Not pico_override_flash_size(): it also lowers PICO_FLASH_SIZE_BYTES, and the
+# SDK then refuses to erase or program the reserved sectors.
+#
+# On an RP2350 the very last sector stays free, as the SDK does for its Bluetooth
+# storage, because of chip erratum RP2350-E10.
+set(NVM_FLASH_SECTORS 4)
+math(EXPR NVM_FLASH_SIZE "${NVM_FLASH_SECTORS} * 4096")
+if (PICO_RP2350)
+    set(NVM_FLASH_SPARE 4096)
+else()
+    set(NVM_FLASH_SPARE 0)
+endif()
+set(NVM_LINKER_DIR ${CMAKE_CURRENT_BINARY_DIR}/nvm_linker)
+file(CONFIGURE OUTPUT ${NVM_LINKER_DIR}/pico_flash_region.ld CONTENT
+"FLASH(rx) : ORIGIN = 0x10000000, LENGTH = (${PICO_FLASH_SIZE_BYTES}) - ${NVM_FLASH_SIZE} - ${NVM_FLASH_SPARE}
+")
+file(CONFIGURE OUTPUT ${NVM_LINKER_DIR}/section_extra_post_platform_end.incl CONTENT
+"_nvm_start = ORIGIN(FLASH) + LENGTH(FLASH);
+_nvm_end = _nvm_start + ${NVM_FLASH_SIZE};
+")
+function(skeleton_reserve_nvm TARGET)
+    pico_add_linker_script_override_path(${TARGET} ${NVM_LINKER_DIR}
+            FILES pico_flash_region.ld section_extra_post_platform_end.incl)
+    target_compile_definitions(${TARGET} PRIVATE DEV_CONFIG_NVM_FLASH_SIZE=${NVM_FLASH_SIZE})
+    target_sources(${TARGET} PRIVATE
+            App/nvmparams/nvmparams.c
+            App/Src/nvm_driver_pico_flash.c)
+    target_include_directories(${TARGET} PRIVATE App/nvmparams)
+    target_link_libraries(${TARGET} pico_flash hardware_flash)
+endfunction()
+
 # Vendorable modules. Each defines library targets for the application to link.
 add_subdirectory(App/uart_stream_pico)
 
@@ -58,6 +93,8 @@ add_executable(RP2040_Skeleton
         App/Src/debug_menu.c
         App/Src/jobs.c
         App/Src/logging_port.c
+        App/Src/nvm_list.c
+        App/Src/params.c
         App/Src/reset_source.c
         App/automation_console/automation_commands.c
         App/automation_console/automation_console.c
@@ -80,6 +117,7 @@ pico_enable_stdio_uart(RP2040_Skeleton 0)
 pico_enable_stdio_usb(RP2040_Skeleton 0)
 
 target_link_libraries(RP2040_Skeleton skeleton_console hardware_watchdog)
+skeleton_reserve_nvm(RP2040_Skeleton)
 
 pico_add_extra_outputs(RP2040_Skeleton)
 
@@ -123,3 +161,13 @@ target_link_libraries(queue_test skeleton_console)
 pico_enable_stdio_uart(queue_test 0)
 pico_enable_stdio_usb(queue_test 0)
 pico_add_extra_outputs(queue_test)
+
+# Settings in flash: storage, damaged copies, and saves cut short by a reset.
+# Erases the stored settings. Runs by itself, through about 200 resets.
+add_executable(nvm_test EXCLUDE_FROM_ALL
+        test/nvm_test.c App/Src/logging_port.c App/logging/logging.c)
+target_link_libraries(nvm_test skeleton_console hardware_watchdog)
+skeleton_reserve_nvm(nvm_test)
+pico_enable_stdio_uart(nvm_test 0)
+pico_enable_stdio_usb(nvm_test 0)
+pico_add_extra_outputs(nvm_test)

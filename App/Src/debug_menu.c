@@ -22,6 +22,8 @@
 #include "menusystem.h"
 #include "app_main.h"
 #include "blink.h"
+#include "nvm_list.h"
+#include "params.h"
 #include "debug_menu.h"
 #include "stdio_retarget.h"
 #include "uart_stream.h"
@@ -46,6 +48,7 @@ static void v_debug_menu_exec(char c_key);
  * DMA too, which a reset of the processor alone would not. */
 static void v_debug_software_reset(void)
 {
+    (void) x_nvm_commit(&g_x_nvm_param);        /* save changes still waiting */
     printf("Resetting...\r\n");
     v_uart_stream_tx_flush(h_stdio_retarget_get_stream());      /* until the last bit is out */
     watchdog_reboot(0, 0, 0);
@@ -382,6 +385,119 @@ static const menu_item_t x_blink_menu[] =
     }
 };
 
+/* ---------------------------------------------------------------------------
+ * Settings in flash (see params.h)
+ * ------------------------------------------------------------------------- */
+static void v_nvm_help(void)
+{
+    printf("Test parameter 1 = 0x%lX%s\r\n", (unsigned long) g_u32_test_param_1,
+           g_x_nvm_param.u8_need_commit ? " (not saved yet)" : "");
+}
+
+static void v_nvm_list(void)
+{
+    if (x_nvm_list(&g_x_nvm_param) != NVM_ERROR_NONE)
+    {
+        printf("Settings are not available\r\n");
+        return;
+    }
+    printf("Live copy %u; at start-up %u good, %u repaired\r\n",
+           g_x_nvm_param.u8_live_block, g_x_nvm_param.u8_valid_blocks,
+           g_x_nvm_param.u8_repaired_blocks);
+}
+
+static void v_nvm_set_test_param(void)
+{
+    char str_line[12];
+
+    for (;;)
+    {
+        char *pc_end;
+        unsigned long ul_value;
+
+        printf("Test parameter 1 (0x for hex): ");
+        if (i_getline(str_line, (uint16_t) (sizeof(str_line) - 1u)) <= 0)
+        {
+            break;                      /* ESC or blank line: unchanged */
+        }
+
+        errno = 0;
+        ul_value = strtoul(str_line, &pc_end, 0);
+        if ((*pc_end == '\0') && (errno == 0))
+        {
+            g_u32_test_param_1 = ul_value;
+            (void) x_nvm_set(&g_x_nvm_param, NVM_PARAM_TEST_1, &g_u32_test_param_1);
+            break;
+        }
+        printf("Invalid value\r\n");
+    }
+    v_nvm_help();
+}
+
+static void v_nvm_save(void)
+{
+    nvm_error_t x_status = x_nvm_commit(&g_x_nvm_param);
+
+    if (x_status == NVM_ERROR_NONE)
+    {
+        printf("Saved\r\n");
+    }
+    else if (x_status == NVM_ERROR_NO_CHANGE)
+    {
+        printf("Nothing to save\r\n");
+    }
+    else
+    {
+        printf("Save failed, status %d\r\n", (int) x_status);
+    }
+}
+
+static const menu_item_t x_nvm_menu[] =
+{
+    {
+        .x_type                 = MENU_ITEM_HELP_TEXT_VARIABLE,
+        .c_key                  = 0,
+        .p_c_text               = "\r\n--- NVM parameters ---\r\n",
+        .pfn_help_text_function = v_nvm_help
+    },
+    {
+        .x_type = MENU_ITEM_HELP,
+        .c_key = '?',
+        .p_c_text = NULL
+    },
+    {
+        .x_type = MENU_ITEM_HELP_HIDDEN,
+        .c_key = '\r',
+        .p_c_text = NULL
+    },
+    {
+        .x_type = MENU_ITEM_FUNCTION,
+        .c_key = 'l',
+        .p_c_text = "List everything stored",
+        .pfn_function = v_nvm_list
+    },
+    {
+        .x_type = MENU_ITEM_FUNCTION,
+        .c_key = 't',
+        .p_c_text = "Set test parameter 1",
+        .pfn_function = v_nvm_set_test_param
+    },
+    {
+        .x_type = MENU_ITEM_FUNCTION,
+        .c_key = 'w',
+        .p_c_text = "Save now (otherwise 5 s after the last change)",
+        .pfn_function = v_nvm_save
+    },
+    {
+        .x_type = MENU_ITEM_RETURN_TO_PREVIOUS_MENU,
+        .c_key = '\x1B',
+        .p_c_text = "Return to previous menu"
+    },
+    {
+        .x_type = MENU_ITEM_END_OF_LIST,
+    }
+};
+
 static const menu_item_t x_debug_top_menu[] =
 {
     {
@@ -435,6 +551,12 @@ static const menu_item_t x_debug_top_menu[] =
         .c_key    = 'b',
         .p_c_text = "LED blink demo",
         .p_x_menu = x_blink_menu
+    },
+    {
+        .x_type   = MENU_ITEM_CALL_MENU,
+        .c_key    = 'n',
+        .p_c_text = "NVM parameters",
+        .p_x_menu = x_nvm_menu
     },
 #if ACON_ENABLED
     {

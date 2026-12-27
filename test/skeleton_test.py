@@ -137,12 +137,43 @@ check("menu works afterwards", "Main Menu" in keys("\r"))
 got = keys("a") + keys("V\r") + keys("\x03")
 check("typed session", "RP2040_Skeleton" in got and "Returned from automation console" in got, got)
 
+# Settings in flash
+def param():
+    got = keys("n") + keys("\x1b")
+    m = re.search(r"Test parameter 1 = 0x([0-9A-F]+)( \(not saved yet\))?", got)
+    return (int(m[1], 16), bool(m[2])) if m else got
+
+
+def write_count():
+    m = re.search(r"WriteCnt  : (\d+)", keys("nl") + keys("\x1b"))
+    return int(m[1]) if m else -1
+
+
+got = keys("nl") + keys("\x1b")
+check("settings are ours, in 4 copies",
+      'Label     : "RP2040_Skeleton"' in got and "Blocks    : 4 (stride 4096" in got, got)
+old, count = param(), write_count()
+new = (old[0] + 0x1111) & 0xFFFFFFFF
+got = keys("nt0x%X\r" % new) + keys("\x1b")
+check("setting changed, not saved yet", param() == (new, True) and write_count() == count, got)
+ticks1 = status()
+time.sleep(5.5)
+ticks2 = status()
+check("saved by itself after 5 s", param() == (new, False) and write_count() == count + 1, param())
+check("no tick lost while saving", abs((ticks2[0] - ticks1[0]) - (ticks2[1] - ticks1[1])) <= 2,
+      (ticks1, ticks2))
+got = keys("nw") + keys("\x1b")
+check("nothing to save", "Nothing to save" in got and write_count() == count + 1, got)
+keys("nt0x%X\r" % (new ^ 0xFF)) + keys("\x1b")
+
 # Banner and reset, last because the board starts over
 got = keys("#")
 check("banner on request", "Product             : RP2040_Skeleton" in got and "Main Menu" not in got, got)
 got = keys("!", quiet=1.0)
 check("software reset", "Resetting...\r\n" in got and "SOFTWARE REBOOT" in got and "Main Menu" in got, got)
 check("time starts over", 0 < status()[0] < 5000)
+
+check("setting saved by the software reset and read back", param() == (new ^ 0xFF, False), param())
 
 con.close()
 print("=== %d passed, %d failed" % (passed, failed))
