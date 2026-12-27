@@ -49,23 +49,25 @@ target_include_directories(skeleton_console INTERFACE
         ${CMAKE_CURRENT_LIST_DIR}/App/common
         ${CMAKE_CURRENT_LIST_DIR}/App/logging)
 target_link_libraries(skeleton_console INTERFACE pico_stdlib uart_stream_pico_dma)
+# DEBUG in Debug builds: turns logging on, among others (App/Inc/logging_config.h).
+target_compile_definitions(skeleton_console INTERFACE $<$<CONFIG:Debug>:DEBUG>)
 
 add_executable(RP2040_Skeleton
         App/Src/app_main.c
         App/Src/debug_menu.c
+        App/Src/jobs.c
         App/Src/logging_port.c
         App/Src/reset_source.c
         App/automation_console/automation_commands.c
         App/automation_console/automation_console.c
+        App/event_queue/event_queue.c
         App/logging/logging.c
         App/menusystem/menusystem.c)
 
 target_include_directories(RP2040_Skeleton PRIVATE
         App/automation_console
+        App/event_queue
         App/menusystem)
-
-# Turns logging on (App/Inc/logging_config.h).
-target_compile_definitions(RP2040_Skeleton PRIVATE $<$<CONFIG:Debug>:DEBUG>)
 
 pico_set_program_name(RP2040_Skeleton "RP2040_Skeleton")
 pico_set_program_version(RP2040_Skeleton "0.1")
@@ -76,7 +78,7 @@ pico_set_program_version(RP2040_Skeleton "0.1")
 pico_enable_stdio_uart(RP2040_Skeleton 0)
 pico_enable_stdio_usb(RP2040_Skeleton 0)
 
-target_link_libraries(RP2040_Skeleton skeleton_console)
+target_link_libraries(RP2040_Skeleton skeleton_console hardware_watchdog)
 
 pico_add_extra_outputs(RP2040_Skeleton)
 
@@ -111,3 +113,12 @@ target_link_libraries(console_test skeleton_console)
 pico_enable_stdio_uart(console_test 0)
 pico_enable_stdio_usb(console_test 0)
 pico_add_extra_outputs(console_test)
+
+# Job queue and event queue test. Runs once per reset and prints its result.
+add_executable(queue_test EXCLUDE_FROM_ALL
+        test/queue_test.c App/Src/jobs.c App/event_queue/event_queue.c)
+target_include_directories(queue_test PRIVATE App/event_queue)
+target_link_libraries(queue_test skeleton_console)
+pico_enable_stdio_uart(queue_test 0)
+pico_enable_stdio_usb(queue_test 0)
+pico_add_extra_outputs(queue_test)

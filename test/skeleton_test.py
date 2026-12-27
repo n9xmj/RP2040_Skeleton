@@ -51,17 +51,18 @@ got = keys("\x1b")
 check("ESC returns to the main menu", "Main Menu" in got, got)
 
 
-# Tick: count against the microsecond timer, over two seconds
+# Tick and jobs: count against the microsecond timer, over three seconds
 def status():
-    m = re.search(r"Up (\d+) ms, (\d+) periodic ticks", keys("s"))
-    return [int(v) for v in m.groups()] if m else [0, 0]
+    m = re.search(r"Up (\d+) ms, (\d+) periodic ticks, (\d+) jobs run", keys("s"))
+    return [int(v) for v in m.groups()] if m else [0, 0, 0]
 
 
-up1, ticks1 = status()
-time.sleep(2)
-up2, ticks2 = status()
-check("one tick per millisecond", up2 - up1 > 1900 and abs((up2 - up1) - (ticks2 - ticks1)) <= 1,
+up1, ticks1, jobs1 = status()
+time.sleep(3)
+up2, ticks2, jobs2 = status()
+check("one tick per millisecond", up2 - up1 > 2900 and abs((up2 - up1) - (ticks2 - ticks1)) <= 1,
       (up2 - up1, ticks2 - ticks1))
+check("one periodic job per second", jobs2 - jobs1 in (3, 4) and jobs2 == ticks2 // 1000, (jobs2, ticks2))
 
 # Logging
 got = keys("q", quiet=0.5)
@@ -99,6 +100,13 @@ check("menu works afterwards", "Main Menu" in keys("\r"))
 # Automation console, typed by a person
 got = keys("a") + keys("V\r") + keys("\x03")
 check("typed session", "RP2040_Skeleton" in got and "Returned from automation console" in got, got)
+
+# Banner and reset, last because the board starts over
+got = keys("#")
+check("banner on request", "Product             : RP2040_Skeleton" in got and "Main Menu" not in got, got)
+got = keys("!", quiet=1.0)
+check("software reset", "Resetting...\r\n" in got and "SOFTWARE REBOOT" in got and "Main Menu" in got, got)
+check("time starts over", 0 < status()[0] < 5000)
 
 con.close()
 print("=== %d passed, %d failed" % (passed, failed))

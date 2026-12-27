@@ -13,6 +13,7 @@
 #include "device_config.h"
 #include "app_main.h"
 #include "debug_menu.h"
+#include "jobs.h"
 #include "reset_source.h"
 #include "stdio_retarget.h"
 #include "uart_stream.h"
@@ -36,7 +37,7 @@ static void v_console_init(void)
     v_stdio_retarget_attach_stream(h_stream);
 }
 
-static void v_print_startup_banner(void)
+void v_print_startup_banner(void)
 {
 #if PICO_RP2040
     const char    *pc_chip = "RP2040 B";
@@ -72,6 +73,8 @@ static void v_print_startup_banner(void)
  * PERIODIC SERVICE (interrupt)
  *==========================================================================*/
 
+#define PERIODIC_JOB_INTERVAL_MS        1000
+
 volatile uint32_t g_u32_periodic_ticks;
 
 static repeating_timer_t s_x_periodic_timer;
@@ -80,7 +83,16 @@ static repeating_timer_t s_x_periodic_timer;
  * not print: count time here, and do the work in the main loop. */
 static void v_periodic_service(void)
 {
+    static uint16_t u16_ms;
+
     g_u32_periodic_ticks++;
+
+    u16_ms += PERIODIC_TIMER_INTERVAL_MS;
+    if (u16_ms >= PERIODIC_JOB_INTERVAL_MS)
+    {
+        u16_ms -= PERIODIC_JOB_INTERVAL_MS;
+        v_job_add(NULL, JOB_PERIODIC);
+    }
 }
 
 static bool b_periodic_callback(repeating_timer_t *p_x_timer)
@@ -101,6 +113,39 @@ static void v_periodic_init(void)
 }
 
 /*============================================================================
+ * JOB DISPATCHER
+ *==========================================================================*/
+
+uint32_t g_u32_jobs_run;
+
+/* Takes one job from the default queue, if there is one, and does it. */
+static void v_process_next_job(void)
+{
+    job_t x_job;
+
+    if (!u8_job_get(NULL, &x_job))
+    {
+        return;
+    }
+
+    g_u32_jobs_run++;
+    LOGCT(LOG_JOBS, "Next job: #%u", x_job.u8_id);
+
+    switch (x_job.u8_id)
+    {
+        case JOB_PERIODIC:              /* once a second; nothing to do yet */
+            break;
+
+        case JOB_QUEUE_OVERFLOW:
+            LOGC(LOG_SYSTEM, LOGC_WARNING, "Job queue overflow, %u job(s) lost", x_job.u8_param1);
+            break;
+
+        default:
+            break;
+    }
+}
+
+/*============================================================================
  * MAIN LOOP
  *==========================================================================*/
 
@@ -111,6 +156,7 @@ void v_app_polling_task(void)
 {
     KICK_WATCHDOG();
     v_debug_menu_service();
+    v_process_next_job();
 }
 
 int main(void)
@@ -118,6 +164,7 @@ int main(void)
     x_get_reset_source();
     v_console_init();                   /* first: earlier output would be lost */
     v_print_startup_banner();
+    v_job_queue_init(NULL, NULL, 0);    /* before the interrupt that adds jobs */
     v_periodic_init();
     v_debug_menu_init();
 

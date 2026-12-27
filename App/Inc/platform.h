@@ -7,10 +7,16 @@
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
+#include "hardware/sync.h"
 #include "pico/stdlib.h"
 
 #define MAYBE_UNUSED        __attribute__((unused))
 #define NEVER_RETURNS       __attribute__((noreturn))
+
+/* Interrupts off on the calling core only; the other core keeps running. Use
+ * both in the same block of code. */
+#define SAVE_AND_DISABLE_INTERRUPTS()   uint32_t u32_irq_state = save_and_disable_interrupts()
+#define RESTORE_INTERRUPTS()            restore_interrupts(u32_irq_state)
 
 /* Milliseconds since reset, 32 bits. From the 1 us hardware timer, so nothing
  * has to be running to keep it going. */

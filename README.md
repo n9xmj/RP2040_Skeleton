@@ -5,13 +5,18 @@ counterpart of `G0B1_Skeleton`: same vendored APIs, no STM32 code. RP2350 comes 
 
 **Status 2026-12-26:** the console works on an RP2040 through the DMA version of
 `App/uart_stream_pico`. A start-up banner with the reset source, a 1 ms periodic interrupt, logging,
-the debug menu and the automation console are in. `test/skeleton_test.py` passes 22 of 22 checks,
-Debug and Release, and the menu was also tried by hand. The banner's RUN pin, watchdog and system
-reset sources were confirmed on hardware; power-on and debug port were not tried. Next: `jobs` and
-`event_queue`, then the blink demo in step 4.
+the debug menu, the automation console, the job queue and `event_queue` are in. In Debug and Release,
+`test/skeleton_test.py` passes 26 of 26 checks and `queue_test` 13 of 13. The banner's RUN pin, watchdog and system
+reset sources were confirmed on hardware; power-on and debug port were not tried. Next: the
+blink demo in step 4.
 
 Vendored unmodified from `G0B1_Skeleton @ 1b46671`: `App/logging`, `App/menusystem`,
-`App/automation_console`, `App/common/ANSI.h` and `scripts/hil/acon.py`.
+`App/automation_console`, `App/event_queue`, `App/common/ANSI.h` and `scripts/hil/acon.py`.
+`App/Src/jobs.c` is also an unmodified copy; the job IDs in `App/Inc/jobs.h` are this project's.
+
+Jobs and events are separate queues. A job is 4 bytes (an ID, an 8-bit and a 16-bit parameter) in a
+queue of 50, which interrupts and the main loop may both add to. `event_queue` holds records of any
+length up to 64 KB, takes one producer unless given a lock, and is compiled in but not used yet.
 Findings below are from `G0B1_Skeleton @ 1b46671` and `SwitchTester @ e69974d`.
 
 ## What moves, and how
@@ -102,7 +107,8 @@ the same test. Design, hardware facts, tests and progress:
 2. `uart_stream_pico`: follow its plan in `docs/`. Then the console on top: stdio driver,
    non-blocking read, mute, line input. **Done 2026-12-26.**
 3. `menusystem` + `logging` + banner with reset cause. First useful skeleton. **In, 2026-12-26.**
-4. 1 ms tick (**in, 2026-12-26**), `jobs`, `event_queue`, polling loop, watchdog hook.
+4. 1 ms tick, `jobs`, `event_queue`, polling loop (**in, 2026-12-26**). The watchdog hook
+   (`KICK_WATCHDOG()`) is there but empty.
    - **To do: blink demo**, a small throwaway test of these parts working together. The periodic
      interrupt posts a job every *n* ticks, and the job handler, in the main loop, toggles the
      onboard LED (`PICO_DEFAULT_LED_PIN`). *n* is set by the application: a menu item or submenu
@@ -140,4 +146,4 @@ Console: UART0, GP0 TX / GP1 RX, 921600 8N1.
 
 Tests, with no other program holding the serial port: flash `RP2040_Skeleton` and run
 `python test/skeleton_test.py <port>`; or build and flash `console_test` and run
-`python test/console_test.py <port>`. Both need `pyserial`.
+`python test/console_test.py <port>`. Both need `pyserial`. `queue_test` prints its own result.

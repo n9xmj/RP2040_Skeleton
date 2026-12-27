@@ -16,6 +16,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "hardware/watchdog.h"
+
 #include "device_config.h"
 #include "menusystem.h"
 #include "app_main.h"
@@ -29,6 +31,7 @@
  * PRIVATE PROTOTYPES
  *==========================================================================*/
 
+static void v_debug_software_reset(void);
 static void v_debug_status(void);
 static void v_debug_quick_test_1(void);
 static void v_debug_quick_test_2(void);
@@ -38,14 +41,28 @@ static void v_debug_menu_exec(char c_key);
  * PRIVATE FUNCTIONS (menu command handlers)
  *==========================================================================*/
 
+/* Resets the whole chip except its oscillators, through the watchdog. That stops
+ * DMA too, which a reset of the processor alone would not. */
+static void v_debug_software_reset(void)
+{
+    printf("Resetting...\r\n");
+    v_uart_stream_tx_flush(h_stdio_retarget_get_stream());      /* until the last bit is out */
+    watchdog_reboot(0, 0, 0);
+    while (true)
+    {
+        tight_loop_contents();
+    }
+}
+
 static void v_debug_status(void)
 {
     uart_stream_h_t h_stream = h_stdio_retarget_get_stream();
 
-    printf("Up %lu ms, %lu periodic ticks\r\n"
+    printf("Up %lu ms, %lu periodic ticks, %lu jobs run\r\n"
            "Console %lu baud, %lu interrupts, %lu errors\r\n",
            (unsigned long) SYSTEM_TICK(),
            (unsigned long) g_u32_periodic_ticks,
+           (unsigned long) g_u32_jobs_run,
            (unsigned long) u32_uart_stream_get_baud(h_stream),
            (unsigned long) u32_uart_stream_get_isr_service_count(h_stream),
            (unsigned long) u32_uart_stream_get_error_count(h_stream));
@@ -246,6 +263,18 @@ static const menu_item_t x_debug_top_menu[] =
         .x_type = MENU_ITEM_HELP,
         .c_key = '?',
         .p_c_text = NULL
+    },
+    {
+        .x_type = MENU_ITEM_FUNCTION,
+        .c_key = '!',
+        .p_c_text = "Software reset",
+        .pfn_function = v_debug_software_reset
+    },
+    {
+        .x_type = MENU_ITEM_FUNCTION,
+        .c_key = '#',
+        .p_c_text = "Print startup banner",
+        .pfn_function = v_print_startup_banner
     },
     {
         /* Bare <Enter> re-prints the menu without logging an unknown key. */
