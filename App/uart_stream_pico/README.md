@@ -5,8 +5,8 @@ Same function names and behaviour as the STM32 `uart_stream` module.
 
 | Version | Link this | Status |
 |---|---|---|
-| Interrupt-driven | `uart_stream_pico_irq` | tested on an RP2040; builds for the RP2350 but not run there |
-| DMA | `uart_stream_pico_dma` | tested on an RP2040; builds for the RP2350 but not run there |
+| Interrupt-driven | `uart_stream_pico_irq` | tested on an RP2040 and an RP2350 |
+| DMA | `uart_stream_pico_dma` | tested on an RP2040 and an RP2350 |
 
 Both use the same header, so changing version is one line in the application's `CMakeLists.txt`.
 Link only one.

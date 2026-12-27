@@ -1,14 +1,14 @@
 # RP2040_Skeleton
 
-Bare-metal starter application for the RP2040 (Pico SDK 2.3.1), to become the RP2xxx
-counterpart of `G0B1_Skeleton`: same vendored APIs, no STM32 code. RP2350 comes later.
+Bare-metal starter application for the RP2040 and RP2350 (Pico SDK 2.3.1), the RP2xxx
+counterpart of `G0B1_Skeleton`: same vendored APIs, no STM32 code. One core so far.
 
-**Status 2026-12-26:** the console works on an RP2040 through the DMA version of
+**Status 2026-12-27:** the console works on an RP2040 and an RP2350 (Arm cores) through the DMA version of
 `App/uart_stream_pico`. A start-up banner with the reset source, a 1 ms periodic interrupt, logging,
 the debug menu, the automation console, the job queue, `event_queue`, an LED blink demo and settings
 in flash (`nvmparams`) are in. In Debug and Release, `test/skeleton_test.py` passes 46 of 46 checks,
-`nvm_test` 22 of 22 and `queue_test` 13 of 13. The banner's RUN pin, watchdog and system reset sources were confirmed on hardware; power-on and debug
-port were not tried. Next: step 7.
+`nvm_test` 22 of 22 and `queue_test` 13 of 13 on both chips. The banner's RUN pin, watchdog, software and system reset
+sources were confirmed on both; power-on and debug port were not tried. Next: core 1 (step 7).
 
 Vendored unmodified from `G0B1_Skeleton @ 1b46671`: `App/logging`, `App/menusystem`,
 `App/automation_console`, `App/event_queue`, `App/nvmparams`, `App/common/ANSI.h` and
@@ -21,7 +21,7 @@ length up to 64 KB, takes one producer unless given a lock, and is compiled in b
 
 **Settings** live in the last four 4 KB sectors of the flash size the board header gives, which
 `skeleton_reserve_nvm()` in `CMakeLists.txt` takes away from the program; one that needs them fails to
-link. Each save writes all settings to the next sector in turn, with a CRC, so a save that is cut short
+link. On an RP2350 they are the four before the very last one, because of chip erratum RP2350-E10. Each save writes all settings to the next sector in turn, with a CRC, so a save that is cut short
 leaves the one before it. To add a setting: an ID at the end of the list in
 `App/Inc/nvmparams_config.h`, and a variable with its default in `v_param_init()` (`App/Src/params.c`).
 `x_nvm_set()` changes it; it is saved 5 s after the last change, or at once by `x_nvm_commit()`. The
@@ -46,7 +46,7 @@ Findings below are from `G0B1_Skeleton @ 1b46671` and `SwitchTester @ e69974d`.
 
 The first four modules were compiled unmodified with the SDK's Arm GCC 15.2 for Cortex-M0+
 and Cortex-M33: no warnings with `-Wall -Wextra`, 4.4 KB of code in total on the M0+ (`-Os`).
-They have not been run on an RP2040.
+All four have since run on both chips.
 
 ## automation_console: the one real coupling
 
@@ -89,14 +89,15 @@ the same test. Design, hardware facts, tests and progress:
    where the STM32 code does the muting, and stdout and stderr share one output path.
    Done in `stdio_retarget.c`. A panic message goes to stdout, so it is lost while muted.
 4. **Flash writes stop the program.** Code runs from the same flash, so a commit disables
-   interrupts for the whole 4 KB sector erase; a save took 21 to 34 ms on the bench. Use
+   interrupts for the whole 4 KB sector erase; a save took 21 to 34 ms on the RP2040
+   bench board and 33 to 54 ms on the RP2350 one, which has a different flash chip. Use
    `flash_safe_execute()`; expect late ticks during a commit, and lost console input
    unless the DMA version is used. The write unit is 256 bytes. The missed ticks then all
    come at once, so the tick must not add a job for as long as a save is due: `params.c`
    checks for that in the main loop. If core 1 runs, it must call
    `flash_safe_execute_core_init()` first, or saving fails.
 5. **The SDK linker script reserves nothing for parameters.** `CMakeLists.txt` does. "Last sectors"
-   follows the board header's flash size: `pico` says 2 MB, and a larger chip's remainder is unused.
+   follows the board header's flash size: `pico` says 2 MB and `pico2` 4 MB, and a larger chip's remainder is unused.
    `pico_override_flash_size()` cannot be used for this: the SDK would then refuse to write there.
    The SDK's Bluetooth storage uses the same place by default.
 6. **Both queues assume one core.** `jobs` masks interrupts on the calling core only;
@@ -104,7 +105,7 @@ the same test. Design, hardware facts, tests and progress:
 7. **The RP2040 remembers a watchdog reset too long.** Its watchdog reason register keeps its value
    through later debugger resets until the chip is power-cycled or reset by the RUN pin, and cannot
    be cleared. After a watchdog reset, or a UF2 or `picotool` load, the banner can repeat that
-   reset source when the debugger was the real cause. The RP2350 clears it.
+   reset source when the debugger was the real cause. The RP2350 clears it (confirmed).
 
 ## Found upstream in G0B1_Skeleton (not changed)
 
@@ -133,14 +134,16 @@ the same test. Design, hardware facts, tests and progress:
      LED (`PICO_DEFAULT_LED_PIN`). At 0 it adds no jobs and leaves the pin alone. The `b` submenu and the automation console's `B` command change *n*.
 5. `nvmparams` with the RP flash driver and the reserved region. **In, 2026-12-26.**
 6. `automation_console` + `acon.py`; then a small hardware test script. **In, 2026-12-26.**
-7. RP2350 build, then core 1 as a separate topic.
+7. RP2350 build: **runs on an RP2350A (A4 stepping), 2026-12-27**, with every test passing in Debug and Release.
+   The only change needed was the stepping shown in the banner. Not tried: the RISC-V cores, an RP2350B.
+   Then core 1 as a separate topic.
 
 Open decisions, with the suggested default:
 
 - Console link: **UART0 first**, USB later as a build option.
 - Directory layout: **same `App/<module>`, `App/Inc`, `App/Src`** as the STM32 skeleton, so
   modules compare directly.
-- Board: `PICO_BOARD=pico` is a placeholder. It says 2 MB of flash; the bench board has 16 MB.
+- Board: `PICO_BOARD=pico` is a placeholder. It says 2 MB of flash (`pico2`: 4 MB); the bench boards have 16 MB.
 
 ## Later / maybe
 
@@ -171,6 +174,9 @@ Open the folder in VS Code (Pico extension), or with the SDK tools on PATH:
 cmake -G Ninja -B build -S .
 ninja -C build
 ```
+
+For an RP2350, add `-DPICO_BOARD=pico2` and use a separate build folder, such as `-B build_rp2350`; in VS Code, use the
+Pico extension's "Switch Board".
 
 Console: UART0, GP0 TX / GP1 RX, 921600 8N1.
 

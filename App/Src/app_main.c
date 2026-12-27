@@ -1,7 +1,7 @@
 /******************************************************************************
  * app_main.c
  *
- * Generic starting point for an RP2040 application: start-up banner, logging,
+ * Generic starting point for an RP2040 or RP2350 application: start-up banner, logging,
  * console debug menu and automation console. See README.md for what comes next.
  ******************************************************************************/
 
@@ -46,7 +46,7 @@ void v_print_startup_banner(void)
     const unsigned u_revision = rp2040_chip_version();      /* 1 = B0/B1, 2 = B2 */
 #else
     const char    *pc_chip = "RP2350 A";
-    const unsigned u_revision = rp2350_chip_version();
+    const unsigned u_revision = rp2350_rom_version();       /* rp2350_chip_version() is 3 for A3 and A4 */
 #endif
 
     v_newline();

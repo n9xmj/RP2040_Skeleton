@@ -1,7 +1,7 @@
 # uart_stream_pico: implementation plan
 
-Written 2026-12-26 to be worked from cold. Status: **all phases done on an RP2040;
-not run on an RP2350.** Update the checklist at the end as phases finish.
+Written 2026-12-26 to be worked from cold. Status: **all phases done on an RP2040
+and an RP2350.** Update the checklist at the end as phases finish.
 
 Labels used below: **[agreed]** the user approved it; **[plan]** a detail chosen while writing
 this plan, change it if there is a good reason and say so; **[bench]** reasoned from
@@ -443,17 +443,17 @@ board.
 - [x] 2 Interrupt backend (2026-12-26). Built for `pico` and `pico2`, Debug
   and Release, no module warnings with `-Wall -Wextra -Wshadow`.
 - [x] 3 Test program; interrupt version passes (2026-12-26): 96 of 96 checks on an RP2040, Debug and
-  Release. 1 MB took 11388 ms against 11378 in theory, with 65579 interrupts. **Not run on an
-  RP2350.**
+  Release. 1 MB took 11388 ms against 11378 in theory, with 65579 interrupts. The same on
+  an RP2350 (2026-12-27).
 - [x] 4 DMA backend (2026-12-26): the 96 common checks unchanged plus 15 DMA-only ones, on an RP2040,
   Debug and Release, with 128 MB and 4 KB receive transfers. 1 MB took 1028 interrupts (interrupt
   version: 65579). D4 fails, as it should, if the driver's check after copying is removed.
-  **Not run on an RP2350.**
+  All 111 also pass on an RP2350 (2026-12-27).
 - [x] 5 Skeleton integration (2026-12-26): `App/Src/stdio_retarget.c` and `utils.c`, linked with the
   DMA version as CMake target `skeleton_console`. `test/console_test.c` with `console_test.py` on the
   PC passes 17 of 17 on an RP2040, Debug and Release. A 71-character `printf` returns in about 50 us
   (780 us on the wire). G0B1_Skeleton's `automation_console` compiles unmodified against it.
-  **Not run on an RP2350.**
+  17 of 17 on an RP2350 too (2026-12-27).
 
 Differences from the plan so far:
 
@@ -463,4 +463,4 @@ Differences from the plan so far:
 - To build with warnings on, set the `CFLAGS` environment variable before the first `cmake` run.
   Passing `-DCMAKE_C_FLAGS` replaces the SDK's processor flags.
 
-- [x] Every **[bench]** item above confirmed or corrected here (RP2040 only)
+- [x] Every **[bench]** item above confirmed or corrected here (values measured on an RP2040; the tests also pass on an RP2350)

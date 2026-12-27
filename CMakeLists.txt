@@ -1,4 +1,4 @@
-# RP2040_Skeleton: bare-metal starter application for the RP2040 (Pico SDK).
+# RP2040_Skeleton: bare-metal starter application for the RP2040 and RP2350 (Pico SDK).
 
 cmake_minimum_required(VERSION 3.13)
 
